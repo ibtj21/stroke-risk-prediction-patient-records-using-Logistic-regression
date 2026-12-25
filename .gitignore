@@ -1,0 +1,13 @@
+# R session files
+.Rhistory
+.RData
+.Rproj.user/
+
+# Never commit API tokens
+.Renviron
+
+# Knitting by-products
+*.log
+*.aux
+*_cache/
+*_files/
