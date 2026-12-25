@@ -1,0 +1,911 @@
+---
+title: "\\textbf{Analysis and Prediction of Stroke Risk Using Patient Health Records and Machine Learning}"
+subtitle: "DSA 2050: Data Science Methodology Project"
+author: "Hana Hailemariam Gashaw | ID: 670555 | USIU-Africa"
+date: "November 2026"
+output:
+  pdf_document:
+    toc: false
+    number_sections: true
+urlcolor: blue
+linkcolor: black
+header-includes:
+  - \usepackage{fancyhdr}
+  - \pagestyle{fancy}
+  - \fancyhead[L]{DSA 2050 Project}
+  - \fancyhead[R]{Hana Hailemariam Gashaw | 670555}
+  - \setcounter{tocdepth}{2}
+editor_options:
+  markdown:
+    wrap: 72
+---
+
+\noindent\rule{\textwidth}{0.6pt}
+
+\tableofcontents
+
+\newpage
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(message = FALSE, warning = FALSE,
+                      fig.align = "center", fig.height = 3.5, fig.width = 6)
+```
+
+# Project title
+
+**Analysis and Prediction of Stroke Risk Using Patient Health Records and Machine Learning**
+
+## Dataset source
+
+**Healthcare Stroke Dataset** (Kaggle, public CSV dataset)
+
+- **Link:** <https://www.kaggle.com/datasets/douperlim881/healthcare-dataset-stroke-data-csv>
+- **Access:** Read directly into R using the Kaggle API.
+- **Size:** 5,110 patients and 12 variables covering demographic information, health
+  indicators, smoking status and a binary stroke outcome.
+
+> **Data-source note · November 2026:** This is a secondary, historical dataset: a
+> single snapshot of anonymised patient records, not a live data source.
+
+# Business understanding
+
+## Problem statement
+
+Stroke is one of the leading causes of death and disability worldwide. Its risk is linked
+to factors such as age, hypertension, heart disease, glucose levels, BMI and smoking, which
+are routinely recorded in patient health records. Identifying patients at high risk of
+stroke can help healthcare providers prioritise screening and take preventive action
+earlier.
+
+This project uses patient health records to investigate the factors associated with stroke
+and develop a statistical model for predicting stroke risk.
+
+## Project objectives
+
+*General objective*
+
+To analyse factors associated with stroke and develop a predictive model using patient
+health records.
+
+*Specific objectives*
+
+1.  To examine the distribution of stroke cases among patients.
+2.  To identify health-related risk factors associated with stroke.
+3.  To develop a classification model for predicting stroke risk.
+4.  To evaluate the predictive performance of the developed model.
+5.  To deploy the final model as an API for predicting stroke risk.
+
+## Research questions
+
+1.  How are stroke cases distributed among patients?
+2.  Which clinical and lifestyle factors, together with age, are associated with stroke?
+3.  Can patient health records be used to predict stroke risk?
+4.  How accurately can the developed model identify patients at risk of stroke?
+
+# Analytical approach
+
+Two analytical approaches are used: a **descriptive** approach, through exploratory data
+analysis, to describe stroke cases and identify associated factors; and a **predictive**
+approach, through a classification model, to predict stroke risk. This is a classification
+problem because the objective is to predict a binary outcome.
+
+| Component            | Description                        |
+|----------------------|------------------------------------|
+| Problem type         | Supervised learning                |
+| Analytical method    | Classification                     |
+| Proposed model       | Logistic Regression                |
+| Target variable      | Stroke (1 = stroke, 0 = no stroke) |
+| Predictors           | Health-related stroke risk factors |
+| Programming language | R                                  |
+| Deployment tool      | Plumber (REST API)                 |
+
+The response variable will be `stroke`, which shows whether a patient has had a stroke. The
+explanatory variables will be `age`, `hypertension`, `heart_disease`, `avg_glucose_level`,
+`bmi` and `smoking_status`.
+
+This approach uses information recorded about patients to predict their stroke risk. The
+model is trained on one part of the data and evaluated on unseen patients.
+
+# Data requirements
+
+The following variables will be used:
+
+| Variable            | Description                         | Role      |
+|---------------------|-------------------------------------|-----------|
+| `stroke`            | 1 = had a stroke, 0 = did not       | Response  |
+| `age`               | Age in years                        | Predictor |
+| `hypertension`      | 1 = has hypertension, 0 = does not  | Predictor |
+| `heart_disease`     | 1 = has heart disease, 0 = does not | Predictor |
+| `avg_glucose_level` | Average blood glucose level (mg/dL) | Predictor |
+| `bmi`               | Body mass index (kg/m²)             | Predictor |
+| `smoking_status`    | Smoking behaviour                   | Predictor |
+
+Expected data type: Categorical and numerical variables.
+
+# Data collection
+
+The dataset is collected directly from Kaggle and read into R. The Kaggle API token is
+stored in the local `.Renviron` file, so it does not appear in the code. If no token is
+set, the copy of the dataset supplied with this submission
+(`healthcare-dataset-stroke-data.csv`) is read instead.
+
+```{r}
+library(httr)
+
+if (nzchar(Sys.getenv("KAGGLE_API_TOKEN"))) {
+  # Download the dataset directly from Kaggle
+  url <- paste0("https://www.kaggle.com/api/v1/datasets/download/",
+                "douperlim881/healthcare-dataset-stroke-data-csv")
+  invisible(GET(url,
+      add_headers(Authorization = paste("Bearer", Sys.getenv("KAGGLE_API_TOKEN"))),
+      write_disk("stroke.zip", overwrite = TRUE)))
+
+  # Unzip and read the CSV
+  csv_file <- unzip("stroke.zip")
+  stroke <- read.csv(csv_file[1], stringsAsFactors = FALSE)
+} else {
+  # No token: use the supplied copy of the dataset
+  stroke <- read.csv("healthcare-dataset-stroke-data.csv", stringsAsFactors = FALSE)
+}
+```
+
+The download returned the complete dataset of 5,110 patient records and 12 variables.
+
+**Replicating this step:** anyone who wishes to replicate this work needs their own Kaggle
+API token, set up as follows:
+
+1. Sign in to Kaggle, open **Settings → API** and select **Create New Token**.
+2. In the R console, run `file.edit("~/.Renviron")`, add the line
+   `KAGGLE_API_TOKEN=<token>`, and save the file.
+3. Restart R (**Session → Restart R**) and run the code above.
+
+# Data understanding
+
+## Examine the dataset
+
+```{r}
+# Structure
+str(stroke)
+
+# Check missing values
+colSums(is.na(stroke))
+sum(stroke$bmi == "N/A")
+
+# Check duplicate records
+sum(duplicated(stroke))
+```
+
+**Key findings from examining the data**
+
+-   **Observations:** 5,110.
+-   **Variables:** 12: `id`, `gender`, `age`, `hypertension`, `heart_disease`,
+    `ever_married`, `work_type`, `Residence_type`, `avg_glucose_level`, `bmi`,
+    `smoking_status`, `stroke`.
+-   **Numerical:** `age`, `avg_glucose_level`, `bmi` (stored as text; needs conversion).
+-   **Categorical:** `gender`, `ever_married`, `work_type`, `Residence_type`,
+    `smoking_status`, and the 0/1 variables `hypertension`, `heart_disease`, `stroke`.
+-   **Missing:** 201 in `bmi`, recorded as "N/A".
+-   **Duplicates:** None.
+-   **Stroke cases:** 249 of 5,110 patients (4.87%).
+
+## Select relevant variables
+
+```{r}
+library(dplyr)
+
+stroke <- stroke %>%
+  select(age, hypertension, heart_disease, avg_glucose_level, bmi,
+         smoking_status, stroke)
+```
+
+The dataset was reduced to the seven variables identified in the data requirements stage:
+six health-related predictors and the stroke outcome. **The reasons for selecting each
+variable are:**
+
+-   `stroke`: the outcome the project aims to predict.
+-   `age`: stroke risk rises sharply with age, making it the strongest single risk factor.
+-   `hypertension`: high blood pressure damages blood vessels and is a leading cause of
+    stroke.
+-   `heart_disease`: heart conditions can cause blood clots that travel to the brain.
+-   `avg_glucose_level`: high blood glucose, as in diabetes, damages blood vessels over
+    time.
+-   `bmi`: obesity is linked to high blood pressure, diabetes and heart disease.
+-   `smoking_status`: smoking narrows blood vessels and increases the risk of clots.
+
+The variables `id`, `gender`, `ever_married`, `work_type` and `Residence_type` were
+excluded to keep the model focused on health-related risk factors.
+
+# Data preparation
+
+The objective is to prepare a clean dataset suitable for the classification task.
+
+## Data type conversion
+
+```{r}
+# Convert bmi from text to numeric ("N/A" becomes a real missing value)
+stroke$bmi <- as.numeric(ifelse(stroke$bmi == "N/A", NA, stroke$bmi))
+
+# Convert categorical variables to factors
+stroke$hypertension   <- factor(stroke$hypertension)
+stroke$heart_disease  <- factor(stroke$heart_disease)
+stroke$smoking_status <- factor(stroke$smoking_status,   # former smokers as reference
+                                levels = c("formerly smoked", "never smoked", "smokes", "Unknown"))
+stroke$stroke         <- factor(stroke$stroke)
+```
+
+`bmi` is now numeric, with its 201 missing values correctly shown as NA. It ranges from
+10.3 to 97.6 (median 28.1); the maximum is far above the third quartile (33.1), suggesting
+extreme outliers. `hypertension`, `heart_disease`, `smoking_status` and `stroke` are now
+stored as factors, so R treats them as groups rather than numbers.
+
+```{r}
+# Split the data (stratified, 80% training / 20% testing)
+library(caret)
+set.seed(123)
+train_index <- createDataPartition(stroke$stroke, p = 0.80, list = FALSE)
+train_data <- stroke[train_index, ]
+test_data  <- stroke[-train_index, ]
+```
+
+***N.B.:** The data is split before the remaining preparation steps, so that values used to
+fill or cap observations come from the training data only. The resulting dataset sizes are
+reported in Section 9.2.*
+
+## Handle missing values
+
+```{r}
+# Median BMI from the training data only
+bmi_median <- median(train_data$bmi, na.rm = TRUE)
+bmi_median
+
+# Fill missing values in both sets with the training median
+train_data$bmi[is.na(train_data$bmi)] <- bmi_median
+test_data$bmi[is.na(test_data$bmi)]   <- bmi_median
+
+# Check no missing values remain
+sum(is.na(train_data$bmi))
+sum(is.na(test_data$bmi))
+```
+
+The median BMI of the training data is **28.1**. It was used to fill 161 missing values in
+the training set and 40 in the testing set, after which no missing values remain. The
+median is used because BMI is right-skewed, and missing values are filled rather than
+removed to avoid losing stroke cases.
+
+## Check for outliers
+
+```{r, fig.height=2.5, fig.width=6}
+# Boxplots of the numerical variables (training data)
+par(mfrow = c(1, 3), mar = c(2, 3, 2, 1))
+boxplot(train_data$age, main = "Age", col = "lightblue")
+boxplot(train_data$avg_glucose_level, main = "Glucose", col = "lightgreen")
+boxplot(train_data$bmi, main = "BMI", col = "lightpink")
+par(mfrow = c(1, 1))
+
+# Number of outliers (IQR rule)
+iqr_out <- function(x) sum(x < quantile(x, .25) - 1.5 * IQR(x) |
+                           x > quantile(x, .75) + 1.5 * IQR(x))
+sapply(train_data[, c("age", "avg_glucose_level", "bmi")], iqr_out)
+```
+
+Age has no outliers. Glucose has 510 high values and BMI has 95, mostly above the upper
+limit, confirming that both variables are right-skewed.
+
+## Handle outliers
+
+```{r, fig.height=2, fig.width=5}
+# IQR limits for BMI from the training data only
+q <- quantile(train_data$bmi, c(0.25, 0.75))
+bmi_lower <- unname(q[1] - 1.5 * IQR(train_data$bmi))
+bmi_upper <- unname(q[2] + 1.5 * IQR(train_data$bmi))
+c(lower = bmi_lower, upper = bmi_upper)
+
+# Cap both sets at the training limits
+train_data$bmi <- pmin(pmax(train_data$bmi, bmi_lower), bmi_upper)
+test_data$bmi  <- pmin(pmax(test_data$bmi,  bmi_lower), bmi_upper)
+
+# BMI after capping (training data)
+par(mar = c(2, 1, 2, 1))
+boxplot(train_data$bmi, horizontal = TRUE, main = "BMI after capping",
+        col = "lightpink")
+```
+
+The IQR limits for BMI are **10.0** and **46.8**. After capping, the maximum BMI in the
+training data fell from 97.6 to 46.8. BMI outliers were capped rather than removed, to keep
+all patients. High glucose values were kept because they are clinically plausible and
+relevant to stroke risk.
+
+## Transform variables
+
+```{r, fig.height=2.5, fig.width=6}
+library(e1071)
+
+# Log-transform glucose in both sets
+train_data$glucose_log <- log(train_data$avg_glucose_level)
+test_data$glucose_log  <- log(test_data$avg_glucose_level)
+
+# Skewness before and after
+c(before = skewness(train_data$avg_glucose_level),
+  after  = skewness(train_data$glucose_log))
+
+# Histograms before and after
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1))
+hist(train_data$avg_glucose_level, main = "Original", xlab = "mg/dL",
+     col = "lightgreen")
+hist(train_data$glucose_log, main = "Log", xlab = "log(mg/dL)",
+     col = "lightgreen")
+par(mfrow = c(1, 1))
+
+# Keep the log version only
+train_data$avg_glucose_level <- NULL
+test_data$avg_glucose_level  <- NULL
+```
+
+Glucose was log-transformed to reduce its right skew: the skewness fell from **1.55** to
+**0.87**. A second peak at high glucose values remains, but the distribution is much closer
+to symmetric.
+
+## Handle class imbalance
+
+```{r}
+# Stroke cases before balancing (training data)
+table(train_data$stroke)
+
+# Over-sample stroke cases in the training data only
+set.seed(123)
+train_balanced <- upSample(x = train_data[, names(train_data) != "stroke"],
+                           y = train_data$stroke,
+                           yname = "stroke")
+
+# Stroke cases after balancing
+table(train_balanced$stroke)
+```
+
+Stroke cases were over-sampled in the training data so that both classes are equal (3,889
+each; before balancing there were 3,889 non-stroke and 200 stroke cases). The test data was
+left unchanged so that it reflects real patients.
+
+# Exploratory data analysis (EDA)
+
+EDA is performed on the prepared data, combining the training and testing sets (5,110
+patients), so that it describes the whole population. The EDA is descriptive only:
+preparation steps were fixed beforehand.
+
+```{r}
+# Combine the prepared training and testing sets
+eda_data <- rbind(train_data, test_data)
+
+# Glucose in original units (mg/dL) for description
+eda_data$avg_glucose_level <- exp(eda_data$glucose_log)
+```
+
+## Descriptive statistics
+
+```{r}
+# Numerical variables
+summary(eda_data[, c("age", "avg_glucose_level", "bmi")])
+
+# Categorical variables
+table(eda_data$hypertension)
+table(eda_data$heart_disease)
+table(eda_data$smoking_status)
+```
+
+Patients range from infants to 82 years old (median 45). Glucose is right-skewed, with a
+mean (106.15) well above the median (91.89). After preparation, BMI is complete and ranges
+from 10.3 to 46.8 (median 28.1). About one in ten patients has hypertension (498, 9.7%) and
+one in twenty has heart disease (276, 5.4%). Smoking status is unknown for almost a third
+of patients (1,544, 30.2%), so "Unknown" is kept as a separate category.
+
+## Distribution of stroke cases
+
+```{r}
+counts <- table(eda_data$stroke)
+pct <- round(prop.table(counts) * 100, 2)
+
+bp <- barplot(counts,
+              names.arg = c("No stroke", "Stroke"),
+              col = c("lightblue", "salmon"),
+              main = "Distribution of Stroke Cases",
+              ylab = "Number of patients",
+              ylim = c(0, max(counts) * 1.15))
+
+# Show count and percentage on each bar
+text(bp, counts, labels = paste0(counts, " (", pct, "%)"), pos = 3)
+```
+
+Stroke cases are rare: only 249 of the 5,110 patients (4.87%) had a stroke, compared with
+4,861 (95.13%) who did not. This strong class imbalance means a model could reach high
+accuracy by always predicting "no stroke", which is why the training data was balanced and
+why sensitivity is used to judge the model.
+
+## Strength of relationships with stroke
+
+```{r, fig.height=4.5, fig.width=5.5}
+library(corrplot)
+
+num_data <- data.frame(
+  age = eda_data$age,
+  glucose_log = eda_data$glucose_log,
+  bmi = eda_data$bmi,
+  hypertension = as.numeric(as.character(eda_data$hypertension)),
+  heart_disease = as.numeric(as.character(eda_data$heart_disease)),
+  stroke = as.numeric(as.character(eda_data$stroke))
+)
+
+corrplot(cor(num_data), method = "color", type = "upper",
+         addCoef.col = "black", number.cex = 0.7,
+         tl.col = "black", tl.srt = 45)
+```
+
+Age has the strongest correlation with stroke (r = 0.25), followed by heart disease and
+hypertension (both 0.13) and glucose (0.12), while BMI shows almost none (0.04). All
+correlations with stroke are positive but weak, so stroke is better predicted by combining
+the variables in a model than by any single one. The correlations between predictors are
+low to moderate (highest: age and BMI, 0.35), so they do not overlap strongly.
+
+## Smoking status and stroke
+
+```{r}
+# Stroke rate (%) in each smoking group
+smoke_rate <- round(prop.table(table(eda_data$smoking_status,
+                                     eda_data$stroke), 1)[, "1"] * 100, 2)
+
+bp <- barplot(smoke_rate, col = "salmon",
+              main = "Stroke Rate by Smoking Status",
+              ylab = "Patients with stroke (%)",
+              ylim = c(0, max(smoke_rate) * 1.2))
+text(bp, smoke_rate, labels = paste0(smoke_rate, "%"), pos = 3)
+```
+
+Former smokers had the highest stroke rate (7.91%), followed by current smokers (5.32%) and
+those who never smoked (4.76%), suggesting that a history of smoking is associated with
+stroke. Patients with unknown smoking status had the lowest rate (3.04%).
+
+# Model development
+
+We will develop a logistic regression model.
+
+## Specify the model
+
+The proposed model is:
+
+$$
+\log\left(\frac{p}{1-p}\right) = \beta_0 + \beta_1 X_1 + \beta_2 X_2 + \beta_3 X_3 +
+\beta_4 X_4 + \beta_5 X_5 + \beta_6 X_6
+$$
+
+Where:
+
+-   $p$ = Probability that a patient has a stroke.
+-   $\log\left(\frac{p}{1-p}\right)$ = Log-odds of stroke.
+-   $X_1$ = Age.
+-   $X_2$ = Hypertension.
+-   $X_3$ = Heart disease.
+-   $X_4$ = Glucose level (log).
+-   $X_5$ = BMI.
+-   $X_6$ = Smoking status.
+-   $\beta_0, \dots, \beta_6$ = Regression coefficients.
+
+## Training and testing datasets
+
+The data was split in Section 7 using a stratified random split: 80% for training and 20%
+for testing. A **random split** is appropriate because each record is a different patient,
+not a time series. **Stratifying** keeps the same proportion of stroke cases in both sets.
+
+```{r}
+dim(train_data)
+dim(test_data)
+round(prop.table(table(train_data$stroke)) * 100, 2)
+round(prop.table(table(test_data$stroke)) * 100, 2)
+```
+
+| Dataset  | Patients | Stroke cases (%) | Used for                                  |
+|----------|----------|------------------|-------------------------------------------|
+| Training | 4,089    | 4.89             | Fitting the model (after balancing: 7,778) |
+| Testing  | 1,021    | 4.80             | Evaluating the model                      |
+
+The stroke proportions are almost identical in both sets, confirming that the stratified
+split worked as intended.
+
+## Fit logistic regression
+
+```{r}
+model <- glm(stroke ~ age + hypertension + heart_disease +
+               glucose_log + bmi + smoking_status,
+             data = train_balanced, family = binomial)
+
+# Display model results
+summary(model)
+
+# Odds ratios
+round(exp(coef(model)), 3)
+```
+
+## Interpret the model
+
+**1. Regression coefficients.** The coefficients are on the log-odds scale, so each is
+converted to an odds ratio ($OR = e^{\beta}$), printed above. For example, each additional
+year of age multiplies the odds of stroke by $e^{0.0744} = 1.08$ (8% higher), and patients
+with hypertension have 45% higher odds ($e^{0.3721} = 1.45$). Compared with former smokers,
+never-smokers have 29% lower odds ($OR = 0.71$) and current smokers 23% higher odds
+($OR = 1.23$).
+
+**2. Direction of the relationships.** All predictors have positive coefficients except
+"never smoked", so higher age, glucose and BMI, and having hypertension or heart disease,
+are associated with higher odds of stroke, holding the other predictors constant. Never
+having smoked is associated with lower odds than having smoked before.
+
+**3. Statistical significance.** All predictors are significant at p < 0.05 except
+"Unknown" smoking status (p = 0.78).
+
+**4. Pseudo R-squared.** Since the outcome is binary (stroke or no stroke), the usual
+R-squared from linear regression cannot be calculated, so pseudo R-squared measures are
+used instead:
+
+$$R^2_{McF} = 1 - \frac{\text{Residual deviance}}{\text{Null deviance}}
+= 1 - \frac{7550.8}{10782.6} = 0.30$$
+
+The model reduces the lack of fit by 30% compared with a model with no predictors, which is
+a good fit for this measure (0.2–0.4 is considered good).
+
+**5. Adjusted pseudo R-squared.**
+
+$$R^2_{adj} = 1 - \frac{\text{Residual deviance} + 2K}{\text{Null deviance}}
+= 1 - \frac{7550.8 + 2(8)}{10782.6} = 0.298$$
+
+where $K = 8$ is the number of predictor terms. The value barely changes after penalising
+for the predictors (from 0.300 to 0.298), showing that they add real information.
+
+**6. Overall significance of the model.** A likelihood ratio test compares the model with a
+model containing no predictors. The test statistic is the difference between the null and
+residual deviances, which follows a chi-square distribution:
+
+$$\text{LR statistic} = 10782.6 - 7550.8 = 3231.8, \quad df = 7777 - 7769 = 8,
+\quad p < 0.001$$
+
+The statistic (3231.8) is far above the chi-square critical value of 15.51 (8 df, 5%
+level), so the model is significantly better than one with no predictors.
+
+*Because the training data was over-sampled, the p-values may overstate significance; real
+performance is assessed on the test data.*
+
+## Examine model assumptions
+
+```{r, fig.height=3}
+library(car)
+
+# Multicollinearity: VIF values above 5 indicate a problem
+vif(model)
+
+# Linearity of the log-odds for the numerical predictors
+logit <- predict(model, type = "link")
+par(mfrow = c(1, 3))
+scatter.smooth(train_balanced$age, logit, main = "Age",
+               xlab = "Age", ylab = "Log-odds", col = "grey")
+scatter.smooth(train_balanced$glucose_log, logit, main = "Glucose (log)",
+               xlab = "Glucose (log)", ylab = "Log-odds", col = "grey")
+scatter.smooth(train_balanced$bmi, logit, main = "BMI",
+               xlab = "BMI", ylab = "Log-odds", col = "grey")
+par(mfrow = c(1, 1))
+
+# Influential observations: Cook's distance
+plot(model, which = 4)
+max(cooks.distance(model))
+```
+
+The model was checked for:
+
+-   **Binary outcome:** satisfied, since stroke is coded 1 or 0.
+-   **Independence:** satisfied, since each record is a different patient.
+-   **Multicollinearity:** All GVIF values are between 1.06 and 1.15, and the scaled values
+    $GVIF^{1/(2 \cdot df)}$ are between 1.02 and 1.07, well below the threshold of 5. This
+    confirms there is no multicollinearity among the predictors.
+-   **Linearity of the log-odds:** Age shows a clear straight-line relationship with the
+    log-odds. Glucose (log) is roughly linear, with a steeper rise at higher values. BMI is
+    not linear: the log-odds rise steeply up to a BMI of about 28 and then level off. This
+    may partly reflect that low BMI values mostly belong to younger patients. This is a
+    limitation of the model.
+-   **Influential observations:** All Cook's distance values are below 0.002, far below
+    the threshold of 1, so no single patient has an undue influence on the model.
+
+Overall, the assumptions are reasonably met, with the exception of the non-linear
+relationship for BMI.
+
+## Choose the classification cut-off
+
+```{r}
+library(pROC)
+
+# ROC curve on the training data
+train_prob <- predict(model, type = "response")
+roc_train <- roc(train_balanced$stroke, train_prob,
+                 levels = c("0", "1"), direction = "<", quiet = TRUE)
+
+# Sensitivity, specificity and Youden's J at selected cut-offs
+cutoffs <- coords(roc_train, x = c(0.3, 0.4, 0.5, 0.6, 0.7), input = "threshold",
+                  ret = c("threshold", "sensitivity", "specificity"))
+cutoffs$J <- cutoffs$sensitivity + cutoffs$specificity - 1
+round(cutoffs, 3)
+
+# Best cut-off by Youden's index
+best <- coords(roc_train, "best", best.method = "youden",
+               ret = c("threshold", "sensitivity", "specificity"))
+round(best, 3)
+```
+
+Youden's index on the training data suggested an optimal cut-off of 0.568 (sensitivity =
+0.79, specificity = 0.77). Since this is close to 0.5, and a higher cut-off would identify
+fewer stroke patients, the default cut-off of 0.5 was retained. Missing a patient at risk
+of stroke is considered more costly than a false alarm.
+
+## Generate predictions
+
+A cut-off of 0.5 is used: patients with a predicted probability of 0.5 or more are
+classified as at risk of stroke.
+
+```{r}
+# Predicted probability of stroke for each test patient
+pred_prob <- predict(model, newdata = test_data, type = "response")
+
+# Classify using the 0.5 cut-off
+pred_class <- factor(ifelse(pred_prob >= 0.5, "1", "0"), levels = c("0", "1"))
+
+# Compare actual and predicted values
+results <- data.frame(Actual = test_data$stroke,
+                      Probability = round(pred_prob, 3),
+                      Predicted = pred_class)
+
+# Number of patients predicted in each class
+table(results$Predicted)
+```
+
+Of the 1,021 test patients, the model classified **292** as at risk of stroke and **729**
+as not at risk.
+
+## Plot actual versus predicted values
+
+```{r}
+library(ggplot2)
+
+ggplot(results, aes(x = Actual, y = Probability)) +
+  geom_boxplot(fill = "lightblue") +
+  geom_hline(yintercept = 0.5, linetype = "dashed") +
+  labs(title = "Predicted Stroke Probability by Actual Outcome",
+       x = "Actual Stroke (0 = No, 1 = Yes)",
+       y = "Predicted Probability of Stroke") +
+  theme_minimal()
+```
+
+Most stroke patients received probabilities above the 0.5 line, while most non-stroke
+patients fell below it. The boxes overlap partly, which explains the false alarms reported
+in the next section.
+
+# Model evaluation
+
+Since the target variable is categorical (stroke or no stroke), the model is evaluated on
+the test data using the confusion matrix, accuracy, sensitivity, specificity and the area
+under the ROC curve (AUC).
+
+## Calculate evaluation metrics
+
+```{r, fig.height=4, fig.width=4.5}
+# Confusion matrix with stroke (1) as the positive class
+cm <- confusionMatrix(results$Predicted, results$Actual, positive = "1")
+cm$table
+
+# Key metrics
+accuracy    <- cm$overall["Accuracy"]
+sensitivity <- cm$byClass["Sensitivity"]
+specificity <- cm$byClass["Specificity"]
+
+# Area under the ROC curve
+roc_test <- roc(results$Actual, results$Probability,
+                levels = c("0", "1"), direction = "<", quiet = TRUE)
+AUC <- auc(roc_test)
+round(c(Accuracy = accuracy, Sensitivity = sensitivity,
+        Specificity = specificity, AUC = AUC), 3)
+
+# ROC curve
+plot(roc_test, main = "ROC Curve on Test Data")
+```
+
+## Interpret model performance
+
+| Metric      | Value | Interpretation                                                         |
+|-------------|-------|------------------------------------------------------------------------|
+| Sensitivity | 0.837 | 41 of 49 stroke patients correctly identified; 8 missed.               |
+| Specificity | 0.742 | 721 of 972 non-stroke patients correctly cleared; 251 false alarms.    |
+| Accuracy    | 0.746 | 74.6% of all test patients classified correctly.                       |
+| AUC         | 0.870 | For a random stroke and non-stroke pair, the stroke patient is ranked higher 87% of the time; good discrimination. |
+
+The model prioritises catching stroke patients at the cost of false alarms, which is
+acceptable for screening, where flagged patients receive further assessment rather than a
+diagnosis.
+
+## Compare against a simple benchmark
+
+A model should perform better than a reasonable baseline. Here, the benchmark predicts "no
+stroke" for every patient, the most common outcome.
+
+```{r}
+# Naive predictions: no stroke for everyone
+naive_pred <- factor(rep("0", nrow(test_data)), levels = c("0", "1"))
+cm_naive <- confusionMatrix(naive_pred, test_data$stroke, positive = "1")
+
+# Compare models
+comparison <- data.frame(
+  Model = c("Logistic Regression", "Naive Benchmark"),
+  Accuracy = round(c(accuracy, cm_naive$overall["Accuracy"]), 3),
+  Sensitivity = round(c(sensitivity, cm_naive$byClass["Sensitivity"]), 3),
+  Specificity = round(c(specificity, cm_naive$byClass["Specificity"]), 3),
+  AUC = c(round(as.numeric(AUC), 3), 0.5)
+)
+print(comparison, row.names = FALSE)
+```
+
+The naive benchmark achieves a higher accuracy (95.2%) because most patients did not have a
+stroke, but it identifies none of the stroke patients (sensitivity = 0) and has no ability
+to discriminate (AUC = 0.5). Logistic regression identifies 83.7% of stroke patients and
+achieves an AUC of 0.87. It therefore clearly improves on the benchmark for the purpose of
+this project, which is to identify patients at risk of stroke. This shows why accuracy
+alone is misleading for imbalanced data.
+
+# Model deployment using Plumber
+
+The final model is deployed as a REST API using Plumber. A user sends a patient's details
+and receives the predicted probability of stroke and a risk level.
+
+## Save the trained model
+
+```{r}
+# Save the model with the training values needed to prepare new inputs
+model_bundle <- list(model = model,
+                     bmi_median = bmi_median,
+                     bmi_lower = bmi_lower,
+                     bmi_upper = bmi_upper)
+saveRDS(model_bundle, "stroke_model.rds")
+```
+
+The BMI median and capping limits are saved with the model so that new patients are
+prepared in the same way as the training data.
+
+## Create the API
+
+The following code is saved in a separate R script called `stroke_api.R`, in the same
+folder as the saved model.
+
+```{r, eval=FALSE}
+library(plumber)
+
+# Load the saved model once when the API starts
+model_bundle <- readRDS("stroke_model.rds")
+model <- model_bundle$model
+
+#* @apiTitle Stroke Risk Prediction API
+
+#* Predict the probability of stroke for a patient
+#* @param age Age in years
+#* @param hypertension 1 = yes, 0 = no
+#* @param heart_disease 1 = yes, 0 = no
+#* @param avg_glucose_level Average glucose level (mg/dL)
+#* @param bmi Body mass index (kg/m2)
+#* @param smoking_status formerly smoked, never smoked, smokes or Unknown
+#* @post /predict
+function(age, hypertension, heart_disease, avg_glucose_level, bmi, smoking_status) {
+
+  # Prepare BMI in the same way as the training data
+  bmi <- suppressWarnings(as.numeric(bmi))
+  if (is.na(bmi)) bmi <- model_bundle$bmi_median
+  bmi <- min(max(bmi, model_bundle$bmi_lower), model_bundle$bmi_upper)
+
+  # Define input data frame
+  new_data <- data.frame(
+    age = as.numeric(age),
+    hypertension = factor(hypertension, levels = c("0", "1")),
+    heart_disease = factor(heart_disease, levels = c("0", "1")),
+    glucose_log = log(as.numeric(avg_glucose_level)),
+    bmi = bmi,
+    smoking_status = smoking_status
+  )
+
+  prob <- unname(predict(model, new_data, type = "response")[1])
+
+  list(stroke_probability = round(prob, 3),
+       risk = ifelse(prob >= 0.5, "High risk", "Low risk"))
+}
+```
+
+## Run the API
+
+```{r, eval=FALSE}
+library(plumber)
+api <- plumb("stroke_api.R")
+api$run(port = 8000)
+```
+
+In RStudio:
+
+1. Save `stroke_api.R` in the project folder, with `stroke_model.rds` in the same folder.
+2. In the R console, set the working directory to the project folder and run the code
+   above. The API documentation page opens in the browser.
+3. Open `/predict`, click **Try it out**, enter a patient's details and click **Execute**.
+4. Observe the predicted stroke probability and risk level.
+
+## Screenshot from demonstration of the API
+
+The API was tested with a high-risk patient using the following values: age 75,
+hypertension 1 (yes), heart disease 1 (yes), average glucose level 220 mg/dL, BMI 32, and
+smoking status "smokes".
+
+```{r, echo=FALSE, out.width="70%"}
+knitr::include_graphics("api_high_risk.jpeg")
+```
+
+```{r, echo=FALSE, out.width="95%"}
+knitr::include_graphics("api_high_risk2.png")
+```
+
+The API returned a stroke probability of 0.924, classified as high risk, confirming that
+the deployed model accepts patient details and returns a prediction.
+
+# Conclusions and recommendations
+
+**Conclusions**
+
+1. **Distribution of stroke cases:** Stroke cases were rare, at only 249 of 5,110 patients
+   (4.87%), showing a strong class imbalance that had to be addressed before modelling.
+2. **Main findings from EDA:** Age showed the strongest association with stroke, followed
+   by heart disease, hypertension and glucose. Former smokers had the highest stroke rate
+   (7.91%), followed by current smokers (5.32%) and those who never smoked (4.76%).
+3. **Performance of the model:** Age was the strongest predictor, and hypertension, heart
+   disease, glucose, BMI and smoking status were also significantly associated with
+   stroke. On the test data, the model identified 83.7% of stroke patients (sensitivity),
+   correctly cleared 74.2% of non-stroke patients (specificity), and achieved an AUC of
+   0.87.
+4. **Comparison with the benchmark:** The naive benchmark had higher accuracy (95.2%) but
+   identified no stroke patients, while logistic regression identified most of them, so
+   the model clearly outperformed the benchmark.
+5. **Suitability of the model:** The model demonstrates potential as a preliminary
+   stroke-screening prototype. However, external validation and probability calibration
+   using representative patient data are necessary before considering its application in
+   clinical screening.
+
+**Possible recommendations**
+
+- Validate the model externally on representative patient data and recalibrate its
+  probabilities before considering it for clinical screening.
+- Record smoking status and BMI more completely in patient health records.
+- Model BMI using categories, such as the WHO BMI classes, to capture its non-linear
+  relationship with stroke.
+- Explore alternative models, such as random forest, and adjust the classification cut-off
+  to reduce false alarms.
+
+**Limitations**
+
+The dataset is a historical snapshot with an unknown collection setting, so the model
+should not be used to guide clinical decisions without validation on local patient data.
+In addition, the relationship between BMI and stroke was not linear, about 30% of smoking
+status values were unknown, and over-sampling repeated stroke cases in the training data.
+Because the training data was over-sampled to 50% stroke cases, the predicted probabilities
+are inflated relative to the true stroke rate (about 5%). They are suitable for ranking and
+classifying patients, but should be recalibrated before being interpreted as actual risk.
+
+# References
+
+Agana, M. A., Odey, J. A., Okpe, A. O., & Ofem, O. A. (2024). Optimization of stroke
+prediction model using a hybrid of heterogeneous ensemble machine learning techniques. In
+*2024 IST-Africa Conference (IST-Africa)* (pp. 1–12). IEEE.
+<https://doi.org/10.23919/IST-Africa63983.2024.10569916>
+
+douperlim881. (n.d.). *healthcare-dataset-stroke-data.csv* [Data set]. Kaggle. Retrieved
+October 10, 2026, from
+<https://www.kaggle.com/datasets/douperlim881/healthcare-dataset-stroke-data-csv>
+
+Gupta, A., Mishra, N., Jatana, N., Malik, S., Gepreel, K. A., Asmat, F., & Mohanty, S. N.
+(2025). Predicting stroke risk: An effective stroke prediction model based on neural
+networks. *Journal of Neurorestoratology, 13*(1), Article 100156.
+<https://doi.org/10.1016/j.jnrt.2024.100156>
+
+Labib, M. (2003). ACP Best Practice No 168: The investigation and management of obesity.
+*Journal of Clinical Pathology, 56*(1), 17–25. <https://doi.org/10.1136/jcp.56.1.17>
